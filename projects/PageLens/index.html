@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PageLens</title><style>:root{--ink:#285b49}
+
+*{box-sizing:border-box}
+body{background:#f4f4ef;color:#202925;font:16px/1.55 system-ui;margin:5vw auto;padding:0 5%;max-width:1180px}
+h1{color:var(--ink);font:clamp(48px,8vw,88px) Georgia;margin:0;letter-spacing:-.05em}
+h2{font-size:19px;margin:0 0 12px}
+main{display:grid;grid-template-columns:2fr 3fr;gap:22px;margin-top:36px}
+form,section{background:white;padding:24px;border-radius:16px;border:1px solid #deded7;min-width:0}
+form+form{margin-top:16px}
+input,textarea,button,select{display:block;width:100%;font:inherit;border:1px solid #ccc;border-radius:8px;padding:11px;margin-top:10px}
+textarea{height:132px}
+button{cursor:pointer;color:white;background:var(--ink);border:0}
+button:disabled{opacity:.5}
+section{border-top:5px solid var(--ink)}
+output{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:720px){main{display:flex;flex-direction:column}}
+</style>
+<h1>PageLens</h1>Find the passage behind the answer.<main><div>
+<form><h2>Ask your notes</h2><input name="question" aria-label="Question" placeholder="What is a partial dependency?" required><button>Search notes</button></form>
+<form><h2>Index a source</h2><input name="title" aria-label="Source title" placeholder="DBMS · Unit 2" maxlength="100" required>
+<textarea name="body" placeholder="Paste your notes here…" aria-label="Notes" required></textarea>
+<button>Save source</button><p>Reusing a title replaces its text.</p></form></div>
+<section><h2>Results</h2><output aria-live="polite">Ready for your first entry.</output></section></main>
+<script>
+const result = document.querySelector('output')
+for (const form of document.forms) {
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const buttons = document.querySelectorAll('button')
+    buttons.forEach(button => button.disabled = true)
+    result.textContent = 'Working…'
+    try {
+      const response = await fetch('/api', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(Object.fromEntries(new FormData(form)))
+      })
+      result.textContent = await response.text()
+      if (response.ok && form.elements.title) form.reset()
+    } catch {
+      result.textContent = 'Cannot reach the local server.'
+    } finally {
+      buttons.forEach(button => button.disabled = false)
+    }
+  }
+}
+</script></html>
