@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BatchProof</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#793924;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>BatchProof</h1>Seal a batch of IDs and check a single inclusion receipt.</header>
+<main><section>
+<form id="seal"><h2>New batch</h2>
+<label>One ID per line<textarea rows="4" required name="ids">TICKET-101
+TICKET-102
+TICKET-103</textarea></label>
+<button>Seal batch</button></form>
+<form id="verify"><h2>Check inclusion</h2>
+<label>Receipt JSON<textarea name="proof" rows="5" required></textarea></label>
+<button>Verify receipt</button></form>
+</section><section><output></output>
+<div id="receipts"></div><h2>Block history</h2><div id="records"></div></section></main>
+<script>
+const verify = document.querySelector('#verify')
+function render(data) {
+  result.textContent = data.message
+  if (data.receipts) {
+    const box = document.querySelector('#receipts')
+    box.replaceChildren()
+    for (const receipt of data.receipts) {
+      const button = document.createElement('button')
+      button.textContent = 'Load receipt · ' + receipt.value
+      button.onclick = () => {
+        verify.elements.proof.value = JSON.stringify(receipt)
+        verify.elements.proof.select()
+      }
+      box.append(button)
+    }
+    box.firstChild.click()
+  }
+  records.replaceChildren()
+  for (const b of data.blocks) {
+    const card = document.createElement('article')
+    const detail = document.createElement('small')
+    detail.textContent = 'Root · ' + b.root + '\nBlock hash · ' + b.digest
+    card.append('#' + b.height + '   ·   ' + b.size + ' entries', detail)
+    records.append(card)
+  }
+}
+document.querySelector('#seal').onsubmit = event => {
+  event.preventDefault()
+  const entries = event.target.elements.ids.value.split('\n').map(x => x.trim()).filter(Boolean)
+  perform(async () => render(await api({ action:'seal', entries })))
+}
+verify.onsubmit = event => {
+  event.preventDefault()
+  perform(async () => render(await api({ action:'verify', receipt:JSON.parse(verify.elements.proof.value) })))
+}
+async function init() {
+  render(await api({action:'list'}))
+}
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
