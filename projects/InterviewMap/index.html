@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InterviewMap</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#174b77;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>InterviewMap</h1>Connect role requirements to concrete project work.</header>
+<main><section>
+<form id="match"><h2>Role requirements</h2>
+<label>Skills separated by commas<textarea name="skills" maxlength="500" required>React, Node.js, SQLite, Docker</textarea></label>
+<label><input id="examples" type="checkbox" style="width:auto" checked> Include example projects</label><button>Build practice set</button></form>
+<form id="save"><h2>Project evidence</h2>
+<label>Project name<input name="name" maxlength="70" required></label>
+<label>What did you implement and test?<textarea name="evidence" rows="5" maxlength="1500" required></textarea></label>
+<small>Saving an existing name replaces its evidence.</small>
+<button>Save project</button></form>
+</section><section><output></output><div id="records"></div></section></main>
+<script>
+async function init() {
+  const data = await api({action:'match', examples:document.querySelector("#examples").checked, skills:document.querySelector('#match').elements.skills.value})
+  records.replaceChildren()
+  result.textContent = data.message + (data.gaps.length ? '\nMissing from selection · '+data.gaps.join(', ') : '')
+  data.sources.forEach((source,i) => {
+    const card = document.createElement('article')
+    const title = document.createElement('strong')
+    title.textContent = source.name
+    const skills = document.createElement('small')
+    skills.textContent = source.hits.join(' · ')
+    card.append(title, skills, source.evidence, '\n\n'+data.questions[i])
+    records.append(card)
+  })
+}
+document.querySelector('#match').onsubmit = e => {
+  e.preventDefault()
+  perform(init)
+}
+document.querySelector('#save').onsubmit = e => {
+  e.preventDefault()
+  perform(async () => {
+    const data = await api({action:'save',...Object.fromEntries(new FormData(e.target))})
+    e.target.reset()
+    records.replaceChildren()
+    result.textContent = data.message
+  })
+}
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
