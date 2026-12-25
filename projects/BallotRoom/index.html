@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BallotRoom</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#534090;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>BallotRoom</h1>Commit a choice now. Reveal it when voting ends.</header>
+<main><section>
+<form id="create"><h2>Open a poll</h2><label>Question<input name="topic" maxlength="120" value="Move the demo to Friday?" required></label><button>Start poll</button></form>
+<form id="commit" hidden><h2>Cast a ballot</h2>
+<label>Alias<input name="voter" pattern="[a-z0-9_-]{1,32}" required></label>
+<button value="yes">Commit yes</button><button value="no">Commit no</button></form>
+<form id="reveal" hidden><h2>Reveal a ballot</h2>
+<label>Receipt JSON<textarea name="receipt" required rows="5"></textarea></label><button>Reveal choice</button></form>
+<article><strong>Your local receipts</strong><small>Saved in this browser. Keep private until reveal.</small><div id="local"></div></article>
+</section><section><output></output><article id="records"></article>
+<button id="advance" hidden>Advance</button><button id="read">Refresh and verify</button>
+<small>Shared-device demo. Anyone here can advance the poll. Unrevealed ballots do not count.</small></section></main>
+<style>[hidden]{display:none!important}</style>
+<script>
+const get = id => document.querySelector('#'+id)
+let state
+function render(data) {
+  state = data
+  for (const action of ['create','commit','reveal'])
+    get(action).hidden = action === 'create' ? !!data.phase && data.phase !== 'closed' : action !== data.phase
+  get('advance').hidden = !data.phase || data.phase === 'closed'
+  get('advance').textContent = data.phase === 'commit' ? 'End voting and begin reveal' : 'Close poll and finalize tally'
+  result.textContent = data.topic ? data.topic+'\nPhase · '+data.phase : 'Start your first poll'
+  records.textContent = data.total+' committed · '+data.pending+' unrevealed\nYes '+data.yes+'   /   No '+data.no+'\n\nVerified blocks · '+data.height+'\n'+data.tip
+  get('local').replaceChildren()
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith('vote:'+data.id+':'))) {
+    const button = document.createElement('button')
+    button.textContent = 'Receipt · '+key.split(':').at(-1)
+    button.onclick = () => {
+      const text = localStorage.getItem(key)
+      if (state.phase === 'reveal') get('reveal').elements.receipt.value = text
+      else prompt('Copy this private receipt',text)
+    }
+    get('local').append(button)
+  }
+}
+async function init() { render(await api({action:'read'})) }
+get('read').onclick = () => perform(init)
+get('advance').onclick = () => {
+  if (confirm('This phase change is permanent. Continue?'))
+    perform(async () => render(await api({action:'advance',id:state.id})))
+}
+for (const action of ['create','commit','reveal']) {
+  get(action).onsubmit = e => {
+    e.preventDefault()
+    perform(async () => {
+      const fields = Object.fromEntries(new FormData(e.target))
+      if (action === 'create') return render(await api({action,topic:fields.topic}))
+      if (action === 'reveal') {
+        const {id,voter,choice,salt} = JSON.parse(fields.receipt)
+        render(await api({action,id,voter,choice,salt}))
+      } else {
+        const hex = bytes => Array.from(bytes,n => n.toString(16).padStart(2,'0')).join('')
+        const id = state.id, voter = fields.voter, choice = e.submitter.value
+        const salt = hex(crypto.getRandomValues(new Uint8Array(32)))
+        const encoded = new TextEncoder().encode(JSON.stringify([id,voter,choice,salt]))
+        const commitment = hex(new Uint8Array(await crypto.subtle.digest('SHA-256',encoded)))
+        const receipt = JSON.stringify({id,voter,choice,salt})
+        const data = await api({action,id,voter,commitment})
+        try { localStorage.setItem('vote:'+id+':'+voter,receipt) }
+        catch { prompt('Storage unavailable. Copy this receipt now.',receipt) }
+        render(data)
+      }
+      e.target.reset()
+    })
+  }
+}
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
