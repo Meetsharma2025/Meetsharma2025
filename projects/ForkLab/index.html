@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ForkLab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#38428b;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>ForkLab</h1>Mine competing branches and watch the active chain change.</header>
+<main><section>
+<style>select{width:100%;padding:12px;margin:6px 0 16px;font:inherit;background:white;border-radius:8px}
+.active{border-left:5px solid #227656}article{padding:16px}details{margin-top:10px}</style>
+<form id="mine"><h2>Mine a block</h2>
+<label>Parent<select name="parent" id="parent"></select></label>
+<label>Label<input name="label" id="label" required maxlength="48"></label>
+<label>Required zero bits<select name="bits"><option value="4">4 bits · 16 work</option><option value="8">8 bits · 256 work</option><option value="12">12 bits · 4,096 work</option></select></label>
+<button>Mine and compare</button></form>
+<article><strong>Try a reorganization</strong>
+Mine two 4-bit blocks in sequence. Select Genesis as the parent and mine an 8-bit block. Compare the active path with the older branch.</article>
+<button id="refresh">Verify ledger</button></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+async function show(input) {
+  const data = await api(input)
+  result.textContent = (data.reorg?'Chain reorganized':'Verified')+' · '+data.work+' work\nActive path   '+data.path.join(' → ')
+  const parent = document.querySelector('#parent')
+  parent.replaceChildren()
+  records.replaceChildren()
+  for (const b of data.blocks) {
+    const option = document.createElement('option')
+    option.value = b.id
+    option.textContent = '#'+b.id+' '+b.label
+    parent.append(option)
+    const card = document.createElement('article')
+    const active = data.path.includes(b.id)
+    if (active) card.className='active'
+    const heading = document.createElement('strong')
+    heading.textContent = option.textContent+' · '+(active?'Active':'Side branch')
+    card.append(heading,'\nHeight '+b.height+' · Total work '+b.work)
+    if (b.id) {
+      const details = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = 'Parent #'+b.parent+' · '+b.bits+' bits'
+      details.append(summary,'Nonce '+b.nonce+'\n'+b.digest)
+      card.append(details)
+    }
+    records.prepend(card)
+  }
+  parent.value = data.tip
+  document.querySelector('#label').value = 'Block '+data.blocks.length
+}
+document.querySelector('#mine').onsubmit = e => {
+  e.preventDefault()
+  const {parent,bits,label} = Object.fromEntries(new FormData(e.target))
+  perform(() => show({action:'mine',parent:Number(parent),bits:Number(bits),label}))
+}
+const init = () => show({action:'read'})
+document.querySelector('#refresh').onclick = () => perform(init)
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
