@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PolicyClock</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#07584f;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>PolicyClock</h1>Find the store rules that applied on a specific date.</header>
+<main><section>
+<form id="ask"><h2>Search the archive</h2>
+<label>As of<input type="date" name="date" value="2026-07-01" required></label>
+<label>Question<input name="question" value="How do I return unused items?" required maxlength="300"></label>
+<button>Check policy</button>
+<small>Try June 30 and July 1, 2026 to compare the sample return windows.</small></form>
+<details><summary>Add a policy version</summary>
+<form id="add"><label>Topic<input name="topic" required maxlength="80" placeholder="Returns"></label>
+<label>Effective from<input name="date" required type="date"></label>
+<label>Rule<textarea rows="4" required maxlength="2000" name="body"></textarea></label>
+<button>Save version</button></form></details></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+async function search(action) {
+  records.replaceChildren()
+  const form = document.querySelector('#'+action)
+  const data = await api({action,...Object.fromEntries(new FormData(form))})
+  result.textContent = data.answer
+  if (action==='add') form.reset()
+  for (const row of data.sources) {
+    const card = document.createElement('article')
+    const title = document.createElement('strong')
+    title.textContent = '['+row.id+'] '+row.topic
+    const date = document.createElement('small')
+    date.textContent = 'Effective from '+row.effective
+    card.append(title,date,row.body)
+    records.append(card)
+  }
+}
+for (const action of ['ask','add']) document.querySelector('#'+action).onsubmit = e => {
+  e.preventDefault()
+  perform(() => search(action))
+}
+const init = () => search('ask')
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
