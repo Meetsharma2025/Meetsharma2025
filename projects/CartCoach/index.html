@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CartCoach</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#155846;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>CartCoach</h1>Add a product twice. Watch the row change.</header>
+<main><section>
+<style>.row{display:grid;grid-template-columns:1fr 44px 44px;gap:8px;align-items:center}.row button{margin:0;padding:8px}.row small{margin:2px 0}button:disabled{opacity:.5}</style>
+<h2>Stationery shop</h2><div id="shop"></div>
+<form><label>Ask about the cart<input required maxlength="250" name="question" value="Why does adding the same product twice change its quantity?"></label>
+<button>Explain</button></form></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+async function update(input) {
+  const data = await api(input)
+  const shop = document.querySelector('#shop')
+  shop.replaceChildren()
+  records.replaceChildren()
+  const lines = []
+  for (const p of data.items) {
+    const row = document.createElement('article')
+    row.className = 'row'
+    const info = document.createElement('div')
+    const price = document.createElement('small')
+    price.textContent = '₹'+p.price+' each · '+p.qty+' in cart'
+    info.append(p.name,price)
+    row.append(info)
+    for (const [action,symbol] of [['minus','−'],['add','+']]) {
+      const button = document.createElement('button')
+      button.textContent = symbol
+      button.ariaLabel = action+' '+p.name
+      button.onclick = () => perform(() => update({action,id:p.id}))
+      row.append(button)
+    }
+    shop.append(row)
+    if (p.qty) lines.push(p.name+'   '+p.qty+' × ₹'+p.price+' = ₹'+p.qty*p.price)
+  }
+  result.textContent = '₹'+data.total+' total · '+lines.length+' distinct products'
+  const receipt = document.createElement('article')
+  receipt.textContent = lines.join('\n') || 'Your cart is empty.'
+  const changed = data.items.find((p,i) => p.qty!==data.before[i].qty)
+  const explanation = document.createElement('article')
+  if (changed) {
+    const previous = data.before.find(p => p.id===changed.id)
+    explanation.append(changed.name+' · '+previous.qty+' → '+changed.qty+' · '+data.event+'\n\n')
+  }
+  explanation.append(data.answer)
+  records.append(receipt,explanation)
+  if (data.sources?.length) {
+    const details = document.createElement('details')
+    const summary = document.createElement('summary')
+    summary.textContent = 'Retrieved lessons'
+    details.append(summary)
+    for (const s of data.sources) {
+      const item = document.createElement('p')
+      item.textContent = '['+s.key+'] '+s.text
+      details.append(item)
+    }
+    records.append(details)
+  }
+}
+document.querySelector('form').onsubmit = e => {
+  e.preventDefault()
+  perform(() => update({action:'ask',question:e.target.elements.question.value}))
+}
+const init = () => update({action:'read'})
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
