@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OutputLab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#324079;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>OutputLab</h1>Follow 100 practice units through a local blockchain.</header>
+<main><section>
+<style>select{display:block;width:100%;padding:12px;margin:8px 0 16px;font:inherit;background:white;border-radius:8px}meter{width:100%;display:block;margin-top:8px}</style>
+<form><h2>Spend one output</h2>
+<label>Available output<select name="input" id="coins"></select></label>
+<label>Recipient alias<input name="to" value="Bob" required maxlength="24"></label>
+<label>Whole units<input name="amount" type="number" min="1" max="100" value="35" required></label>
+<button>Append transfer</button></form>
+<article>Each transfer consumes one output. Any remainder returns to the original holder as a new output.</article>
+<button id="audit">Replay and verify</button></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+async function update(input) {
+  const {coins,blocks} = await api(input)
+  const menu = document.querySelector('#coins')
+  menu.replaceChildren()
+  records.replaceChildren()
+  result.textContent = '100 units verified · '+coins.length+' unspent outputs'
+  const balances = new Map()
+  for (const c of coins) {
+    const option = document.createElement('option')
+    option.value = c.id
+    option.textContent = '#'+c.id+' · '+c.owner+' · '+c.units
+    menu.append(option)
+    balances.set(c.owner,(balances.get(c.owner)||0)+c.units)
+  }
+  const panel = document.createElement('article')
+  for (const [owner,units] of balances) {
+    const meter = document.createElement('meter')
+    meter.max = 100
+    meter.value = units
+    panel.append(owner+' · '+units,meter,'\n')
+  }
+  records.append(panel)
+  for (const b of blocks.reverse()) {
+    const card = document.createElement('article')
+    const title = document.createElement('strong')
+    title.textContent = b.height ? 'Block '+b.height+' · spent #'+b.input : 'Genesis'
+    card.append(title)
+    b.outputs.forEach((coin,i) => card.append('\n#'+b.height+':'+i+' → '+coin.owner+' · '+coin.units))
+    const digest = document.createElement('small')
+    digest.textContent = b.digest
+    card.append(digest)
+    records.append(card)
+  }
+}
+document.querySelector('form').onsubmit = e => {
+  e.preventDefault()
+  const {input,to,amount} = Object.fromEntries(new FormData(e.target))
+  perform(() => update({action:'spend',input,to,amount:Number(amount)}))
+}
+const init = () => update({action:'read'})
+document.querySelector('#audit').onclick = () => perform(init)
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
