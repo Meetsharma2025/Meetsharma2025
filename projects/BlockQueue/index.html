@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlockQueue</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#303b78;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>BlockQueue</h1>See which transactions fit the next block.</header>
+<main><section>
+<style>select{display:block;width:100%;padding:12px;margin:8px 0 16px;font:inherit;border-radius:8px}pre{overflow:auto}meter{display:block;width:100%;height:20px}</style>
+<form><h2>New transaction</h2>
+<label>Size<input name="size" type="number" min="1" max="100" value="3" required></label>
+<label>Fee<input name="fee" type="number" min="1" max="100000" value="9" required></label>
+<button>Queue transaction</button></form>
+<article><label>Block capacity<input id="capacity" type="number" value="10" min="1" max="100"></label>
+<button id="read">Refresh preview</button><button id="seal">Seal next block</button>
+<button id="sample">Add four sample transactions</button>
+<small>Highest fee per unit goes first. Oversized entries wait in the queue.</small></article></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+const capacity = document.querySelector('#capacity')
+const sum = (rows,key) => rows.reduce((total,row)=>total+row[key],0)
+async function update(action,fields={}) {
+  const limit = Number(capacity.value)
+  const {queue,preview,blocks} = await api({action,capacity:limit,...fields})
+  const selected = new Set(preview.map(t=>t.id))
+  const used = sum(preview,'size')
+  result.textContent = 'Next block · '+used+'/'+limit+' size · '+sum(preview,'fee')+' fees\n'+blocks.length+' sealed blocks verified'
+  records.replaceChildren()
+  const panel = document.createElement('article')
+  const bar = document.createElement('meter')
+  bar.max = limit
+  bar.value = used
+  panel.append('Pending · '+queue.length,bar)
+  for (const t of queue) panel.append('\n#'+t.id+' · '+t.size+' size · '+t.fee+' fee · '+(t.fee/t.size).toFixed(2)+'/unit · '+(selected.has(t.id)?'Selected':'Waiting'))
+  records.append(panel)
+  for (const b of blocks) {
+    const card = document.createElement('article')
+    const detail = document.createElement('small')
+    detail.textContent = b.digest
+    card.append('Block '+b.height+' · '+sum(b.transactions,'fee')+' fees\n'+b.transactions.map(t=>'#'+t.id).join(' · '),detail)
+    records.append(card)
+  }
+}
+document.querySelector('form').onsubmit = e => {
+  e.preventDefault()
+  const {size,fee} = Object.fromEntries(new FormData(e.target))
+  perform(()=>update('add',{size:Number(size),fee:Number(fee)}))
+}
+for (const action of ['read','seal','sample']) document.querySelector('#'+action).onclick = () => perform(()=>update(action))
+capacity.onchange = () => perform(()=>update('read'))
+const init = () => update('read')
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
