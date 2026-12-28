@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoopTrace</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#18564a;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>LoopTrace</h1>Count visits, double the input and compare growth.</header>
+<main><section>
+<style>select{display:block;width:100%;padding:12px;margin:8px 0 16px;font:inherit;border-radius:8px}pre{overflow:auto}meter{display:block;width:100%;height:20px}</style>
+<form><label>Loop pattern<select name="pattern"><option value="mixed">Nested scan and halving</option><option value="sum">Sequential scan and halving</option><option value="scan">Single scan</option><option value="halve">Integer halving</option><option value="square">Nested scans</option></select></label>
+<label>Input size<input type="number" name="n" min="1" max="1000000" value="8" required></label>
+<label>Optional question<input name="question" maxlength="300" placeholder="Why multiply the counts?"></label>
+<button>Trace loop</button></form>
+<article><h2>Python example</h2><pre id="code"></pre></article>
+</section><section><output></output><div id="records"></div></section></main>
+<script>
+const form = document.querySelector('form')
+async function init() {
+  const input = Object.fromEntries(new FormData(form))
+  input.n = Number(input.n)
+  const data = await api(input)
+  document.querySelector('#code').textContent = data.code
+  result.textContent = data.growth+' · '+data.visits+' visits at n = '+input.n+'\n'+data.doubled+' visits at n = '+2*input.n
+  records.replaceChildren()
+  const panel = document.createElement('article')
+  for (const count of [data.visits,data.doubled]) {
+    const bar = document.createElement('meter')
+    bar.max = data.doubled
+    bar.value = count
+    panel.append(count+' visits',bar)
+  }
+  if (data.trace.length) panel.append('\nHalving steps\n'+data.trace.join(' → '))
+  const explanation = document.createElement('article')
+  explanation.textContent = data.answer
+  const history = document.createElement('article')
+  history.textContent = 'Latest runs\n'+data.history.map(r=>r.pattern+' · n = '+r.n+' · '+r.visits+' visits').join('\n')
+  records.append(panel,explanation,history)
+}
+form.onsubmit = e => { e.preventDefault(); perform(init) }
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
