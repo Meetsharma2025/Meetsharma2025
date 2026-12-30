@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThresholdLab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#10584c;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>ThresholdLab</h1>Compare binary predictions at 21 classification thresholds.</header>
+<main><section>
+<style>.matrix{display:grid;grid-template-columns:1fr 1fr;gap:8px}.matrix div{background:#d5f1e4;padding:12px;border-radius:8px}.matrix .error{background:#ffe4d6}.bars{display:flex;align-items:end;gap:3px;height:110px;border-bottom:1px solid #ccc}.bars button{margin:0;padding:0;background:#74ac99;min-height:4px;border-radius:3px 3px 0 0}.bars button:hover,.bars button:focus{background:#102c26}</style>
+<form><label>Actual label, predicted score · one pair per line<textarea rows="8" required maxlength="12000" name="csv">1,0.95
+0,0.80
+1,0.75
+1,0.55
+0,0.45
+1,0.40
+0,0.20
+0,0.10</textarea></label>
+<label>Decision threshold<input name="threshold" type="number" min="0" max="1" step="any" value="0.5" required></label>
+<label>Question about the result<input name="question" placeholder="How does recall change?" maxlength="300"></label>
+<button>Evaluate predictions</button></form>
+<details><summary>Recent runs</summary><article id="history"></article></details></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+const form=document.querySelector('form')
+const pct=x=>x===null?'Undefined':(x*100).toFixed(1)+'%'
+async function init(){
+  const input=Object.fromEntries(new FormData(form))
+  input.threshold=Number(input.threshold)
+  const {current:c,sweep,best,answer,history}=await api(input)
+  result.textContent='Threshold '+c.threshold+' · F1 '+pct(c.f1)+'\nPrecision '+pct(c.precision)+' · Recall '+pct(c.recall)
+  records.replaceChildren()
+  const matrix=document.createElement('article')
+  matrix.className='matrix'
+  for(const [key,label] of [['tp','True positives'],['fp','False positives'],['fn','False negatives'],['tn','True negatives']]){
+    const cell=document.createElement('div')
+    cell.textContent=label+'\n'+c[key]
+    if(key.startsWith('f')) cell.className='error'
+    matrix.append(cell)
+  }
+  const plot=document.createElement('article')
+  const bars=document.createElement('div')
+  bars.className='bars'
+  for(const row of sweep){
+    const bar=document.createElement('button')
+    bar.title=bar.ariaLabel='Threshold '+row.threshold+' · F1 '+pct(row.f1)
+    bar.style.height=(row.f1??0)*100+'%'
+    if(row.threshold===c.threshold) bar.style.background='#10584c'
+    bar.onclick=()=>{form.elements.threshold.value=row.threshold;perform(init)}
+    bars.append(bar)
+  }
+  plot.append('F1 across thresholds · select a bar',bars,'0 → 1 in steps of 0.05\n',best?'Best grid F1 '+pct(best.f1)+' at '+best.threshold:'No defined F1')
+  const notes=document.createElement('article')
+  notes.textContent=answer
+  records.append(matrix,plot,notes)
+  document.querySelector('#history').textContent=history.map(r=>r.samples+' rows · '+r.cutoff+' · F1 '+pct(r.f1)).join('\n')
+}
+form.onsubmit=e=>{e.preventDefault();perform(init)}
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
