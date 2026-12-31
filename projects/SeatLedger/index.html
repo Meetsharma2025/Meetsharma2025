@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeatLedger</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#414183;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>SeatLedger</h1>Follow every seat from reservation to cancellation.</header>
+<main><section>
+<style>select{display:block;width:100%;padding:12px;margin:8px 0 16px;font:inherit;background:white;border-radius:8px}meter{display:block;width:100%;height:22px;margin:12px 0}</style>
+<form id="create"><h2>Open an event</h2><label>Event code<input name="room" required maxlength="32" value="LAB-01"></label>
+<label>Seat limit<input type="number" min="1" max="100" name="capacity" required value="2"></label><button>Create event</button></form>
+<form id="manage"><label>Event<select name="room" id="room" required></select></label>
+<label>Participant alias<input name="alias" required maxlength="24" placeholder="sam"></label>
+<button value="reserve">Reserve or join waitlist</button><button value="cancel">Cancel reservation</button></form>
+<button id="audit">Replay and verify</button><small>Local simulation. Use fictional aliases only.</small>
+</section><section><output></output><div id="records"></div></section></main>
+<script>
+const menu=document.querySelector('#room')
+async function update(input){
+  const data=await api(input)
+  result.textContent=data.message+' · '+data.blocks.length+' verified blocks'
+  const selected=input.room?.trim().toUpperCase()||menu.value
+  menu.replaceChildren()
+  records.replaceChildren()
+  for(const event of data.events){
+    const option=document.createElement('option')
+    option.value=option.textContent=event.room
+    option.selected=event.room===selected
+    menu.append(option)
+    const card=document.createElement('article')
+    const bar=document.createElement('meter')
+    bar.max=event.capacity
+    bar.value=event.booked.length
+    card.append(event.room+' · '+event.booked.length+'/'+event.capacity+' seats',bar,
+      'Confirmed · '+(event.booked.join(', ')||'None')+'\nWaitlist · '+(event.waiting.join(' → ')||'Empty'))
+    records.append(card)
+  }
+  if(!data.events.length) records.textContent='Create an event to begin.'
+  for(const block of data.blocks){
+    const details=document.createElement('details')
+    const title=document.createElement('summary')
+    title.textContent='#'+block.height+' · '+block.entry.room+' · '+block.outcome
+    const info=document.createElement('small')
+    info.textContent=block.time+'\nHash · '+block.digest+'\nPrevious · '+block.previous
+    details.append(title,info)
+    records.append(details)
+  }
+}
+for(const id of ['create','manage']) document.querySelector('#'+id).onsubmit=e=>{
+  e.preventDefault()
+  const fields=Object.fromEntries(new FormData(e.target))
+  if(id==='create') fields.capacity=Number(fields.capacity)
+  const action=id==='create'?'create':e.submitter.value
+  perform(()=>update({action,...fields}))
+}
+const init=()=>update({action:'read'})
+document.querySelector('#audit').onclick=()=>perform(init)
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
