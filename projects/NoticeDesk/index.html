@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NoticeDesk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:6vh 5%;font:16px/1.55 system-ui;background:#f6f5f1;color:#192930}
+header{border-bottom:1px solid #c5ccc8;margin-bottom:2rem;padding-bottom:1.5rem}
+h1{font-size:clamp(36px,7vw,68px);letter-spacing:-.06em;margin:0;line-height:1.25}
+h2{font-size:19px;margin:0 0 14px}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:2rem}
+article,form,output{display:block;background:white;padding:22px;border-radius:14px;margin-bottom:16px}
+section{min-width:0}
+input,textarea,button{width:100%;font:inherit;border:1px solid #c6d0cd;padding:10px;border-radius:8px;margin:6px 0 14px}
+button,output{background:#175146;color:white;border:0}
+button{cursor:pointer;font-weight:600;margin-bottom:0}
+button:disabled{opacity:.5}
+output,article{overflow-wrap:anywhere;white-space:pre-wrap}
+small{display:block;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#516269;margin:12px 0}
+summary{cursor:pointer;font-weight:bold}
+@media(max-width:740px){main{grid-template-columns:1fr;gap:1rem}}
+</style>
+<header><h1>NoticeDesk</h1>Search campus notices and tick off each requirement.</header>
+<main><section>
+<style>article label{display:flex;gap:12px;margin:16px 0}input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#175146;margin:2px}input:checked+span{text-decoration:line-through;color:#526963}</style>
+<form id="search"><label>Topic or question<input name="query" value="Bus pass" maxlength="250" required></label><button>Find notices</button></form>
+<form id="save"><h2>Add a notice</h2><label>Title<input name="title" maxlength="100" required></label>
+<label>Paste the original text<textarea name="body" maxlength="5000" rows="6" required></textarea></label>
+<button>Save and search</button></form><small>Example notices are fictional. Check the issuing office’s original notice before applying.</small></section>
+<section><output></output><div id="records"></div></section></main>
+<script>
+const search=document.querySelector('#search')
+async function init(){
+  const data=await api({action:'search',query:search.elements.query.value})
+  records.replaceChildren()
+  const progress=()=>{result.textContent=data.answer+'\n'+data.items.filter(i=>i.checked).length+' of '+data.items.length+' checked'}
+  progress()
+  for(const s of data.sources){
+    const card=document.createElement('article')
+    const heading=document.createElement('strong')
+    heading.textContent='['+s.id+'] '+s.title
+    card.append(heading)
+    for(const item of data.items.filter(i=>i.id===s.id)){
+      const label=document.createElement('label')
+      const box=document.createElement('input')
+      box.type='checkbox'
+      box.checked=item.checked
+      const text=document.createElement('span')
+      text.textContent=item.text
+      box.onchange=async()=>{
+        box.disabled=true
+        try{
+          await api({action:'mark',id:item.id,line:item.line,checked:box.checked})
+          item.checked=box.checked
+          if(card.isConnected) progress()
+        }catch(error){box.checked=item.checked;result.textContent=error.message}
+        finally{box.disabled=false}
+      }
+      label.append(box,text)
+      card.append(label)
+    }
+    records.append(card)
+  }
+}
+search.onsubmit=e=>{e.preventDefault();perform(init)}
+document.querySelector('#save').onsubmit=e=>{
+  e.preventDefault()
+  perform(async()=>{
+    const saved=await api({action:'save',...Object.fromEntries(new FormData(e.target))})
+    search.elements.query.value=saved.title
+    e.target.reset()
+    await init()
+  })
+}
+const records = document.querySelector('#records')
+const result = document.querySelector('output')
+async function api(body) {
+  const response = await fetch('/api', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+async function perform(task) {
+  const buttons = document.querySelectorAll('button')
+  buttons.forEach(b => b.disabled = true)
+  result.textContent = 'Working…'
+  try { await task() }
+  catch (error) { result.textContent = error.message }
+  finally { buttons.forEach(b => b.disabled = false) }
+}
+perform(init)
+</script></html>
