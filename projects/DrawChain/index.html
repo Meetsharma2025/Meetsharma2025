@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:6vh auto;padding:0 5%;max-width:990px;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui}
+h1{font-size:clamp(38px,7vw,68px);letter-spacing:-.06em;margin:0}small{font: bold 13px monospace;letter-spacing:.1em}
+section,form{background:var(--paper);border:1px solid #8885;border-radius:18px;padding:22px;margin:18px 0}
+input,button,select{padding:12px;border:1px solid #8887;border-radius:9px;font:inherit;margin:4px 0;max-width:100%}
+input{width:100%}button{cursor:pointer;background:var(--accent);color:var(--bg);font-weight:bold}button:hover{filter:brightness(.85)}
+code{overflow-wrap:anywhere}summary{cursor:pointer;padding:9px 0}#status{font-weight:bold}
+</style>
+<script>
+const el = id => document.getElementById(id)
+async function post(data){
+  const response = await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  if(!response.ok) throw Error('Request failed')
+  return response.json()
+}
+</script>
+<title>DrawChain</title>
+<style>
+:root{--bg:#10151f;--ink:#eff3ff;--paper:#1d2636;--accent:#c3fb68}
+small,code{color:var(--accent)}#match button{width:47%;margin:1%;overflow-wrap:anywhere}
+</style>
+<small>◆ &nbsp; SINGLE ELIMINATION</small><h1>DrawChain</h1>
+<form id="seed">Enter 4, 8 or 16 distinct team names in draw order.
+<input id="names" aria-label="Teams" value="Falcons, Atlas, Orbit, Comets, Sparks, North, Delta, Tigers">
+<button>Lock draw</button></form>
+<div id="status" role="status"></div>
+<section hidden id="board"><small id="round"></small><h2 id="prompt"></h2><div id="match"></div><p id="waiting"></p></section>
+<h2>Block history</h2><button id="verify">Verify and refresh</button><div id="log"></div>
+<script>
+let tip, busy=false
+async function refresh(event){
+  if(busy)return
+  busy=true
+  try{
+    const {queue,history,tip:head}=await post({event,tip})
+    tip=head
+    el('seed').hidden=!!queue.length
+    el('board').hidden=!queue.length
+    el('match').replaceChildren()
+    el('round').textContent=queue.length+' REMAINING'
+    el('prompt').textContent=queue.length===1?'Champion · '+queue[0]:'Select the winner'
+    el('waiting').textContent=queue.length>2?'Next in line · '+queue.slice(2).join(' / '):''
+    if(queue.length>1)for(const team of queue.slice(0,2)){
+      const b=document.createElement('button')
+      b.textContent=team
+      b.onclick=()=>{if(confirm('Record '+team+' as winner?'))refresh(team)}
+      el('match').append(b)
+    }
+    el('log').replaceChildren()
+    history.forEach(({label,hash},i)=>{
+      const row=document.createElement('details'), title=document.createElement('summary'), code=document.createElement('code')
+      title.textContent='#'+(i+1)+'   '+label
+      code.textContent=hash
+      row.append(title,code)
+      el('log').prepend(row)
+    })
+    el('status').textContent=history.length+' blocks verified'
+  }catch{
+    el('status').textContent='Request failed. Check team names and refresh to verify the current chain.'
+  }finally{busy=false}
+}
+el('seed').onsubmit=e=>{e.preventDefault();refresh(el('names').value.split(',').map(s=>s.trim()))}
+el('verify').onclick=()=>refresh()
+refresh()
+</script></html>
