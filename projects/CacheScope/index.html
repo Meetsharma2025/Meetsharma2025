@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:6vh auto;padding:0 5%;max-width:990px;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui}
+h1{font-size:clamp(38px,7vw,68px);letter-spacing:-.06em;margin:0}small{font: bold 13px monospace;letter-spacing:.1em}
+section,form{background:var(--paper);border:1px solid #8885;border-radius:18px;padding:22px;margin:18px 0}
+input,button,select{padding:12px;border:1px solid #8887;border-radius:9px;font:inherit;margin:4px 0;max-width:100%}
+input{width:100%}button{cursor:pointer;background:var(--accent);color:var(--bg);font-weight:bold}button:hover{filter:brightness(.85)}
+code{overflow-wrap:anywhere}summary{cursor:pointer;padding:9px 0}#status{font-weight:bold}
+</style>
+<script>
+const el = id => document.getElementById(id)
+async function post(data){
+  const response = await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  if(!response.ok) throw Error('Request failed')
+  return response.json()
+}
+</script>
+<title>CacheScope</title>
+<style>
+:root{--bg:#f6f4ec;--paper:white;--ink:#19322f;--accent:#125d50}
+.strip{display:flex;overflow:auto;gap:5px}.strip button{background:#ceecdc;color:#173631;min-width:49px}
+.strip .fault{background:#ffd5ae}.strip .active{border:3px solid #143b38}
+</style>
+<small>01 / MEMORY LAB</small><h1>CacheScope</h1>
+Compare page replacement strategies. Select an access to inspect its frames.
+<form id="controls">
+<label>Page references · up to 80<input name="pages" value="1 2 3 4 1 2 5 1 2 3 4 5" required></label>
+<label>Frames <input style="width:75px" type="number" name="size" min="1" max="8" value="3" required></label>
+<button>Compare</button>
+</form>
+<div id="status" role="status"></div><div id="chart"></div>
+<section>
+<small id="mode"></small><h2 id="fact"></h2><p id="queue"></p>
+<form id="ask"><input id="question" aria-label="Question" maxlength="300" value="Why did this happen?"><button>Explain access</button></form>
+<p id="answer"></p><details><summary>Retrieved notes</summary><div id="sources"></div></details>
+</section>
+<script>
+let selected = {policy:'FIFO',number:4}, parameters, revision=0
+async function show(policy,number){
+  const token=++revision
+  el('status').textContent='Calculating…'
+  try{
+    const data=await post({...parameters,policy,number,question:el('question').value})
+    if(token!==revision)return
+    selected={policy,number}
+    el('chart').replaceChildren()
+    for(const [name,trace] of Object.entries(data.traces)){
+      const title=document.createElement('h3'), strip=document.createElement('div')
+      title.textContent=name+' · '+trace.faults+' faults / '+trace.steps.length+' accesses'
+      strip.className='strip'
+      trace.steps.forEach((step,i)=>{
+        const b=document.createElement('button')
+        b.textContent=step.page+' '+(step.hit?'H':'F')
+        b.className=step.hit?'':'fault'
+        b.onclick=()=>show(name,i+1)
+        if(name===policy && i+1===number){
+          b.classList.add('active')
+          el('queue').textContent=name+' · eviction order · '+step.frames.join(' → ')
+        }
+        strip.append(b)
+      })
+      el('chart').append(title,strip)
+      strip.scrollLeft=Math.max(0,(number-1)*54-strip.clientWidth/2)
+    }
+    for(const id of ['fact','mode','answer'])el(id).textContent=data[id]
+    el('sources').textContent=Object.entries(data.sources).map(([k,v])=>k+' — '+v).join(' ')
+    el('status').textContent='H = hit   /   F = fault'
+  }catch{
+    if(token===revision)el('status').textContent='Check the server and enter page IDs from 0 to 999. Previous results remain unchanged.'
+  }
+}
+function compare(number){
+  parameters=Object.fromEntries(new FormData(el('controls')))
+  show('FIFO',number)
+}
+el('controls').onsubmit=e=>{e.preventDefault();compare(1)}
+el('ask').onsubmit=e=>{e.preventDefault();show(selected.policy,selected.number)}
+compare(4)
+</script></html>
