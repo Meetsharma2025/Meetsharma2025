@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);max-width:1020px;padding:5vw;margin:auto;font:16px/1.55 system-ui}
+h1{font-size:clamp(32px,7vw,64px);letter-spacing:-.055em;margin:0}
+section,form{background:var(--panel);padding:22px;margin:20px 0;border-radius:16px;border:1px solid #8884}
+form,.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{flex:1 1 120px}input,select,button{display:block;background:var(--bg);color:inherit;border:1px solid #8887;padding:11px;border-radius:9px;font:inherit;width:100%}
+button{width:auto;cursor:pointer;background:var(--accent);color:var(--bg);font-weight:700}
+small{font:bold 13px monospace;letter-spacing:.09em;color:var(--accent)}
+summary{cursor:pointer;padding:8px 0}code{overflow-wrap:anywhere}#status{font-weight:bold}
+</style>
+<script>
+const get=id=>document.getElementById(id)
+async function send(body){
+  const r=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!r.ok) throw Error()
+  return r.json()
+}
+function add(parent,tag,text){
+  const node=document.createElement(tag)
+  node.textContent=text
+  parent.append(node)
+  return node
+}
+</script>
+<title>ReturnBlocks</title>
+<style>
+:root{--bg:#f4f1e9;--panel:white;--ink:#2b2924;--accent:#9c3820}
+article{flex:1 1 230px;background:var(--panel);border-radius:14px;padding:18px}
+progress{width:100%;accent-color:var(--accent)}
+</style>
+<small>OPERATIONS / RETURNS</small><h1>ReturnBlocks</h1>
+Use one order code per product line. Select a card to reuse its code.
+<form id="editor">
+<label>Order code<input required name="code" id="code" value="BOX-42" pattern="[A-Z0-9\-]{1,24}"></label>
+<label>Event<select name="action" id="action"><option value="sale">Record sale</option><option value="request">Request return</option><option value="accept">Accept</option><option value="reject">Reject</option></select></label>
+<label>Units<input name="units" type="number" value="2" min="1" max="999" required></label>
+<button>Append block</button></form>
+<p id="status" role="status"></p>
+<div class="row" id="cards"></div>
+<section><button id="check">Verify and reload</button><h2>Block history</h2><div id="log"></div></section>
+<script>
+let tip,busy=false
+async function update(body){
+  if(busy)return
+  busy=true
+  try{
+    const state=await send(body)
+    tip=state.tip
+    get('cards').replaceChildren()
+    for(const [code,o] of Object.entries(state.orders)){
+      const card=add(get('cards'),'article','')
+      add(card,'button',code).onclick=()=>{
+        get('code').value=code
+        get('action').value=o.pending?'accept':'request'
+        get('editor').elements.units.value=1
+      }
+      add(card,'h3',o.returned+' of '+o.sold+' returned')
+      const bar=add(card,'progress','')
+      bar.max=o.sold
+      bar.value=o.returned
+      bar.setAttribute('aria-label',code+' accepted returns')
+      add(card,'p',o.pending+' pending · '+(o.sold-o.pending-o.returned)+' eligible')
+    }
+    get('log').replaceChildren()
+    state.blocks.forEach(({event,hash},i)=>{
+      const item=document.createElement('details')
+      add(item,'summary','#'+(i+1)+' · '+event.code+' / '+event.action+' × '+event.units)
+      add(item,'code',hash)
+      get('log').prepend(item)
+    })
+    get('status').textContent=state.blocks.length+' blocks verified'
+  }catch{
+    get('status').textContent='Could not verify or save. Reload and check the order code, available units and pending requests.'
+  }finally{busy=false}
+}
+get('editor').onsubmit=e=>{
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(e.target))
+  update({...data,units:Number(data.units),tip})
+}
+get('check').onclick=()=>update({})
+update({})
+</script></html>
