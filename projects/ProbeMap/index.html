@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);max-width:1020px;padding:5vw;margin:auto;font:16px/1.55 system-ui}
+h1{font-size:clamp(32px,7vw,64px);letter-spacing:-.055em;margin:0}
+section,form{background:var(--panel);padding:22px;margin:20px 0;border-radius:16px;border:1px solid #8884}
+form,.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{flex:1 1 120px}input,select,button{display:block;background:var(--bg);color:inherit;border:1px solid #8887;padding:11px;border-radius:9px;font:inherit;width:100%}
+button{width:auto;cursor:pointer;background:var(--accent);color:var(--bg);font-weight:700}
+small{font:bold 13px monospace;letter-spacing:.09em;color:var(--accent)}
+summary{cursor:pointer;padding:8px 0}code{overflow-wrap:anywhere}#status{font-weight:bold}
+</style>
+<script>
+const get=id=>document.getElementById(id)
+async function send(body){
+  const r=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!r.ok) throw Error()
+  return r.json()
+}
+function add(parent,tag,text){
+  const node=document.createElement(tag)
+  node.textContent=text
+  parent.append(node)
+  return node
+}
+</script>
+<title>ProbeMap</title>
+<style>
+:root{--bg:#11182b;--panel:#1b2640;--ink:#edf2ff;--accent:#78e5cf}
+#slots div{background:var(--bg);padding:12px;min-width:64px;text-align:center;border-radius:10px}
+#slots b{display:block;font-size:21px}#slots .seen{outline:2px solid #fcbe73}
+</style>
+<small>ALGORITHMS / LINEAR PROBING</small><h1>ProbeMap</h1>
+Follow each key from its home slot to its destination.
+<form id="editor">
+<label style="flex:3 1 250px">Keys<input name="keys" required value="10 17 24 31"></label>
+<label>Slots<input type="number" name="size" value="7" min="2" max="23" required></label>
+<label style="flex-basis:100%">Question about the final insertion<input name="question" maxlength="250" value="Why does this collision happen?"></label>
+<button>Trace keys</button></form>
+<div role="status" id="status"></div>
+<section hidden id="viewer">
+<small id="counter"></small><h2 id="path"></h2>
+<div class="row" id="slots"></div>
+<p>Outlined slots were checked in this step.</p>
+<input type="range" aria-label="Insertion step" id="slider" min="1">
+</section>
+<section><small id="mode"></small><p id="answer"></p>
+<details><summary>Retrieved guide entries</summary><div id="notes"></div></details></section>
+<script>
+const slider=get('slider')
+function render(steps){
+  const step=steps[slider.value-1]
+  get('counter').textContent='STEP '+slider.value+' / '+steps.length+' · KEY '+step.key
+  get('path').textContent=step.outcome+' · '+step.path.join(' → ')
+  get('slots').replaceChildren()
+  step.table.forEach((key,index)=>{
+    const cell=add(get('slots'),'div','')
+    if(step.path.includes(index))cell.className='seen'
+    add(cell,'small','#'+index)
+    add(cell,'b',key??'–')
+  })
+}
+let version=0
+async function trace(){
+  const id=++version
+  get('status').textContent='Tracing…'
+  try{
+    const data=await send(Object.fromEntries(new FormData(get('editor'))))
+    if(id!==version)return
+    slider.max=data.steps.length
+    slider.value=data.steps.length
+    slider.oninput=()=>render(data.steps)
+    render(data.steps)
+    get('viewer').hidden=false
+    get('mode').textContent='FINAL INSERTION / '+data.mode
+    get('answer').textContent=data.answer
+    get('notes').replaceChildren()
+    for(const [key,text] of Object.entries(data.sources))add(get('notes'),'p',key+' — '+text)
+    get('status').textContent=''
+  }catch{
+    if(id===version)get('status').textContent='Check the server and enter 1–50 keys from 0 to 999999. Previous trace unchanged.'
+  }
+}
+get('editor').onsubmit=e=>{e.preventDefault();trace()}
+trace()
+</script></html>
